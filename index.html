@@ -1,0 +1,224 @@
+const el = document.getElementById(unlockId);
+            if (el) el.style.display = 'flex';
+        }
+    }
+
+    // --- 키패드 모달 로직 ---
+    function openKeypadModal(desc, answer, successMsg, unlockId) {
+        document.getElementById('keypad-desc').innerHTML = desc;
+        currentPuzzle = { answer: answer, success: successMsg, unlock: unlockId };
+        currentPuzzleInput = "";
+        document.getElementById('keypad-display').innerText = "";
+        openModal('keypad-modal');
+    }
+
+    function typeKey(num) {
+        if (currentPuzzleInput.length < 10) {
+            currentPuzzleInput += num;
+            document.getElementById('keypad-display').innerText = currentPuzzleInput;
+        }
+    }
+
+    function clearKey() {
+        currentPuzzleInput = "";
+        document.getElementById('keypad-display').innerText = "";
+    }
+
+    function submitKey() {
+        if (currentPuzzleInput === currentPuzzle.answer) {
+            closeModal('keypad-modal');
+            showOtter(currentPuzzle.success);
+            unlockZone(currentPuzzle.unlock);
+        } else {
+            document.getElementById('keypad-display').innerText = "ERROR";
+            document.getElementById('keypad-display').style.color = "var(--blood-red)";
+            setTimeout(() => {
+                clearKey();
+                document.getElementById('keypad-display').style.color = "var(--terminal-green)";
+            }, 800);
+        }
+    }
+
+    // --- 아날로그 무전기 로직 ---
+    let radioState = { mode: 'FM', pwr: 'MIN', freq: '88.0' };
+
+    function toggleRadioBtn(id, val1, val2) {
+        const btn = document.getElementById(id);
+        if (btn.innerText.includes(val2)) {
+            btn.innerText = btn.innerText.replace(val2, val1);
+            btn.classList.add('on');
+            if (id === 'sw-mode') radioState.mode = val1;
+            if (id === 'sw-pwr') radioState.pwr = val1;
+        } else {
+            btn.innerText = btn.innerText.replace(val1, val2);
+            btn.classList.remove('on');
+            if (id === 'sw-mode') radioState.mode = val2;
+            if (id === 'sw-pwr') radioState.pwr = val2;
+        }
+    }
+
+    function updateFreqDisplay() {
+        const val = document.getElementById('freq-slider').value;
+        radioState.freq = (val / 10).toFixed(1);
+        document.getElementById('radio-lcd').innerText = radioState.freq + " MHz";
+    }
+
+    function transmitRadio() {
+        if (radioState.mode === 'AM' && radioState.pwr === 'MAX' && radioState.freq === '101.5') {
+            closeModal('radio-modal');
+            showOtter("치직... 본부 응답한다. 헬기를 옥상으로 파견하겠다! 서둘러라!");
+            unlockZone('next_stage');
+        } else {
+            showOtter("응답이 없어... 매뉴얼의 'AM', 'MAX', '101.5' 조건을 다시 확인하자.");
+        }
+    }
+
+    // --- 미니게임 (외래종 돌파) 로직 ---
+    let mgPlayer = { x: 45, y: 80 };
+    let mgEnemies = [];
+    let mgTimer = 20.0;
+    let mgInterval, mgMoveInterval;
+    let mgDx = 0, mgDy = 0;
+    let mgIsPlaying = false;
+
+    function setMove(dx, dy) { mgDx = dx; mgDy = dy; }
+    function stopMove() { mgDx = 0; mgDy = 0; }
+
+    function initMinigame() {
+        document.getElementById('mg-start-btn').style.display = 'none';
+        mgPlayer = { x: 45, y: 80 };
+        mgEnemies.forEach(e => e.el.remove());
+        mgEnemies = [];
+        mgTimer = 20.0;
+        mgIsPlaying = true;
+        
+        const playerEl = document.getElementById('mg-player');
+        playerEl.style.left = mgPlayer.x + '%';
+        playerEl.style.top = mgPlayer.y + '%';
+
+        mgInterval = setInterval(updateMinigame, 50);
+        mgMoveInterval = setInterval(() => {
+            if(Math.random() < 0.3 + (20 - mgTimer) * 0.02) spawnEnemy(); // 갈수록 난이도 증가
+        }, 400);
+    }
+
+    function spawnEnemy() {
+        const enemy = document.createElement('div');
+        enemy.className = 'mg-enemy';
+        enemy.innerText = '🐢';
+        let startX = Math.random() * 80 + 5; // 5% ~ 85%
+        enemy.style.left = startX + '%';
+        enemy.style.top = '-10%';
+        document.getElementById('minigame-area').appendChild(enemy);
+        mgEnemies.push({ el: enemy, x: startX, y: -10, speed: Math.random() * 2 + 1.5 });
+    }
+
+    function updateMinigame() {
+        if (!mgIsPlaying) return;
+
+        // 타이머 업데이트
+        mgTimer -= 0.05;
+        document.getElementById('mg-timer').innerText = "Time: " + Math.max(0, mgTimer).toFixed(1);
+        if (mgTimer <= 0) {
+            endMinigame(true);
+            return;
+        }
+
+        // 플레이어 이동
+        mgPlayer.x += mgDx * 2.5;
+        mgPlayer.y += mgDy * 2.5;
+        mgPlayer.x = Math.max(0, Math.min(85, mgPlayer.x));
+        mgPlayer.y = Math.max(0, Math.min(85, mgPlayer.y));
+        document.getElementById('mg-player').style.left = mgPlayer.x + '%';
+        document.getElementById('mg-player').style.top = mgPlayer.y + '%';
+
+        // 적 이동 및 충돌 판정
+        for (let i = mgEnemies.length - 1; i >= 0; i--) {
+            let e = mgEnemies[i];
+            e.y += e.speed;
+            e.el.style.top = e.y + '%';
+
+            // 간단한 퍼센티지 기반 충돌 판정 (히트박스 보정)
+            if (Math.abs(e.x - mgPlayer.x) < 12 && Math.abs(e.y - mgPlayer.y) < 12) {
+                endMinigame(false);
+                return;
+            }
+
+            if (e.y > 110) {
+                e.el.remove();
+                mgEnemies.splice(i, 1);
+            }
+        }
+    }
+
+    function endMinigame(isWin) {
+        mgIsPlaying = false;
+        clearInterval(mgInterval);
+        clearInterval(mgMoveInterval);
+        stopMove();
+        
+        const startBtn = document.getElementById('mg-start-btn');
+        startBtn.style.display = 'block';
+        startBtn.innerText = "다시 시도";
+        
+        if (isWin) {
+            closeModal('minigame-modal');
+            showOtter("돌파 성공! 옥상 계단으로 뛰어!");
+            unlockZone('next_stage');
+        } else {
+            showOtter("붉은귀거북 무리에게 당했어! 다시 시도하자!");
+        }
+    }
+
+    // --- 스테이지 5: 1인칭 질주 & 슬로우 모션 로직 ---
+    let slowMoTimer = 5.0;
+    let slowMoInterval;
+
+    function startRunningScene() {
+        document.getElementById('game-container').style.display = 'none';
+        const scene = document.getElementById('running-scene');
+        scene.style.display = 'block';
+        
+        showOtter("수많은 거북이 떼가 쫓아오고 있어!! 헬기가 있는 옥상으로 뛰어!!");
+        
+        // 3초 후 슬로우 모션 돌입
+        setTimeout(() => {
+            document.getElementById('agent-dialogue').style.display = 'none';
+            document.getElementById('slow-mo-overlay').style.display = 'flex';
+            if (isBgmPlaying) bgmAudio.playbackRate = 0.5; // 슬로우 모션 사운드 효과
+            
+            slowMoInterval = setInterval(() => {
+                slowMoTimer -= 0.05;
+                document.getElementById('slow-time-text').innerText = Math.max(0, slowMoTimer).toFixed(2);
+                document.getElementById('slow-time-bar').style.transform = `scaleX(${slowMoTimer / 5.0})`;
+                
+                if (slowMoTimer <= 0) {
+                    clearInterval(slowMoInterval);
+                    gameOverTimeout();
+                }
+            }, 50);
+        }, 3000);
+    }
+
+    function gameOverTimeout() {
+        alert("선택 시간 초과! 외래종에게 따라잡히고 말았습니다. 작전 실패.");
+        location.reload();
+    }
+
+    function chooseFinalDoor(choice) {
+        clearInterval(slowMoInterval);
+        if (isBgmPlaying) bgmAudio.playbackRate = 1.0;
+
+        if (choice === 'B') {
+            // 정답 (이중 격벽 - 생태계 방어 성공)
+            document.getElementById('running-scene').style.display = 'none';
+            document.getElementById('clear-screen').style.display = 'flex';
+        } else {
+            // 오답
+            alert("일반 통로로 도망쳤지만, 외래종 거북이들도 함께 옥상으로 빠져나갔습니다... 생태계 방어 실패.");
+            location.reload();
+        }
+    }
+</script>
+</body>
+</html>
